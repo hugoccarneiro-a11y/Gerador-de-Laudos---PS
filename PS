@@ -1,0 +1,674 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gerador de Laudos Críticos PS</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/react@18/umd/react.production.min.js" crossorigin></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js" crossorigin></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <style>
+        /* Estilos base */
+        body { font-family: 'Inter', system-ui, sans-serif; background-color: #f3f4f6; margin: 0; }
+        
+        /* Estilos do laudo final para preservar formatação rica (Rich Text) */
+        .laudo-final {
+            font-family: Arial, sans-serif;
+            font-size: 11pt;
+            line-height: 1.5;
+            color: #000;
+        }
+        .laudo-final b, .laudo-final strong { font-weight: bold; }
+        .laudo-final u { text-decoration: underline; }
+        .laudo-final ul { margin-top: 4px; margin-bottom: 12px; }
+    </style>
+</head>
+<body class="h-screen w-screen overflow-hidden flex flex-col md:flex-row">
+    <div id="root" class="w-full h-full"></div>
+
+    <script type="text/babel">
+        // Ícones em SVG
+        const ActivityIcon = () => <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline></svg>;
+        const ClipboardCopyIcon = () => <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>;
+        const CheckCircle2Icon = () => <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 22c5.523 0 10-4.477 10-10S17.523 2 12 2 2 6.477 2 12s4.477 10 10 10z"></path><path d="m9 12 2 2 4-4"></path></svg>;
+        const AlertCircleIcon = () => <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>;
+        const StethoscopeIcon = () => <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4.8 2.3A.3.3 0 1 0 5 2H4a2 2 0 0 0-2 2v5a6 6 0 0 0 6 6v0a6 6 0 0 0 6-6V4a2 2 0 0 0-2-2h-1a.2.2 0 1 0 .3.3"/><path d="M8 15v1a6 6 0 0 0 6 6v0a6 6 0 0 0 6-6v-4"/><circle cx="20" cy="10" r="2"/></svg>;
+
+        function App() {
+            const [currentTab, setCurrentTab] = React.useState('tep');
+            const [copied, setCopied] = React.useState(false);
+            const laudoRef = React.useRef(null);
+
+            // Estado para os laudos normais (TEP, Angio, Abdome)
+            const [normalData, setNormalData] = React.useState({
+                tipoLaudo: 'Provisório', 
+                // TEP
+                tep_trombo: 'Ausente',
+                tep_sobrecarga: 'Ausente',
+                tep_obs: '',
+                // Angio Geral
+                ag_regiao: '',
+                ag_oclusao: 'Ausente',
+                ag_disseccao: 'Ausente',
+                ag_hematoma: 'Ausente', 
+                ag_ulcera: 'Ausente',   
+                ag_aneurisma: 'Ausente',
+                ag_obs: '',
+                // Abdome
+                abd_v1: 'NÃO', abd_v2: 'NÃO', abd_v3: 'NÃO', abd_v4: 'NÃO', abd_v5: 'NÃO', abd_v6: 'NÃO',
+                abd_g1: 'NÃO', abd_g2: 'NÃO', abd_g3: 'NÃO', abd_g4: 'NÃO', abd_g5: 'NÃO', abd_g6: 'NÃO',
+                abd_b1: 'NÃO', abd_b2: 'NÃO', abd_b3: 'NÃO',
+                abd_u1: 'NÃO', abd_u2: 'NÃO', abd_u3: 'NÃO',
+                abd_comparativo: 'NÃO',  
+                abd_data_comp: '',       
+                abd_texto_comp: '',      
+                abd_obs: ''
+            });
+
+            // Estado para o AVC
+            const [avcData, setAvcData] = React.useState({
+                horaAssessoria: '', contato: '',
+                hSA: 'Não', hSD: 'Não', hED: 'Não', hIP: 'Não', volumeIP: '',
+                apagamentoInsular: 'Não', hipoNucleo: 'Não', arteriaDensa: 'Não', assimetriaSulcos: 'Não',
+                aspectsDir: { M1: false, M2: false, M3: false, M4: false, M5: false, M6: false, Insula: false, Caudado: false, Capsula: false, Lentiforme: false },
+                aspectsEsq: { M1: false, M2: false, M3: false, M4: false, M5: false, M6: false, Insula: false, Caudado: false, Capsula: false, Lentiforme: false },
+                angioTC: 'Não', oclusaoTronco: 'Não', 
+                arteriasOcluidas: { carotida: false, acm: false, aca: false, acp: false, vertebral: false, basilar: false },
+                lateralidadeOclusao: { direita: false, esquerda: false },
+                detalheSegmento: '', 
+                scoreColaterais: '',
+                isqAntiga: 'Não', localIsqAntiga: '', tromboseVenosa: 'Não', outrosAchados: ''
+            });
+
+            const handleNormalChange = (e) => {
+                const { name, value } = e.target;
+                setNormalData(prev => ({ ...prev, [name]: value }));
+            };
+
+            const handleAvcChange = (e) => {
+                const { name, value } = e.target;
+                setAvcData(prev => ({ ...prev, [name]: value }));
+            };
+
+            const handleAvcRadio = (name, value) => {
+                setAvcData(prev => ({ ...prev, [name]: value }));
+            };
+
+            const handleArteriasChange = (art) => {
+                setAvcData(prev => ({ ...prev, arteriasOcluidas: { ...prev.arteriasOcluidas, [art]: !prev.arteriasOcluidas[art] } }));
+            };
+
+            const handleLateralidadeChange = (lat) => {
+                setAvcData(prev => ({ ...prev, lateralidadeOclusao: { ...prev.lateralidadeOclusao, [lat]: !prev.lateralidadeOclusao[lat] } }));
+            };
+
+            const handleAspectsChange = (lado, regiao) => {
+                setAvcData(prev => ({ ...prev, [lado]: { ...prev[lado], [regiao]: !prev[lado][regiao] } }));
+            };
+
+            const calculateAspects = (lado) => {
+                return 10 - Object.values(avcData[lado]).filter(Boolean).length;
+            };
+
+            const copyToClipboard = async () => {
+                if (laudoRef.current) {
+                    try {
+                        if (navigator.clipboard && window.ClipboardItem) {
+                            const htmlBlob = new Blob([laudoRef.current.innerHTML], { type: 'text/html' });
+                            const textBlob = new Blob([laudoRef.current.innerText], { type: 'text/plain' });
+                            const clipboardItem = new ClipboardItem({ 'text/html': htmlBlob, 'text/plain': textBlob });
+                            await navigator.clipboard.write([clipboardItem]);
+                        } else {
+                            const range = document.createRange();
+                            range.selectNodeContents(laudoRef.current);
+                            const selection = window.getSelection();
+                            selection.removeAllRanges();
+                            selection.addRange(range);
+                            document.execCommand('copy');
+                            selection.removeAllRanges();
+                        }
+                        setCopied(true);
+                        setTimeout(() => setCopied(false), 3000);
+                    } catch (err) {
+                        alert('Erro ao copiar. Tente selecionar o texto manualmente.');
+                    }
+                }
+            };
+
+            const formatPA = (title, val) => {
+                if (val === 'Presente') return `<b><u>${title}: Presente</u></b>`;
+                return `<b>${title}:</b> Ausente`;
+            };
+
+            const formatSN = (description, val) => {
+                if (val === 'SIM') return `<b><u>• Há sinais de ${description.toLowerCase()}</u></b>`;
+                return `• Não há sinais de ${description.toLowerCase()}`;
+            };
+
+            const renderMenu = () => {
+                const tabs = [
+                    { id: 'tep', label: 'AngioTC TEP' },
+                    { id: 'angio_geral', label: 'AngioTC Geral' },
+                    { id: 'abdome', label: 'TC Abdome Total' },
+                    { id: 'avc', label: 'Protocolo AVC' }
+                ];
+
+                return (
+                    <div className="w-full md:w-64 bg-slate-900 flex flex-col shadow-lg flex-shrink-0 z-10 text-white">
+                        <div className="p-5 border-b border-slate-800 flex items-center gap-3">
+                            <div className="bg-blue-600 p-2 rounded-lg"><ActivityIcon /></div>
+                            <div>
+                                <h1 className="text-lg font-bold leading-tight">Laudos PS</h1>
+                                <p className="text-xs text-slate-400 mt-1">Assistente Estruturado</p>
+                            </div>
+                        </div>
+                        <div className="p-4 flex flex-col gap-2 overflow-y-auto">
+                            {tabs.map(tab => (
+                                <button
+                                    key={tab.id}
+                                    onClick={() => setCurrentTab(tab.id)}
+                                    className={`w-full text-left px-4 py-3 rounded-lg transition-all font-medium text-sm border ${currentTab === tab.id ? 'bg-blue-600 text-white border-blue-500 shadow-md' : 'bg-slate-800 text-slate-300 border-transparent hover:bg-slate-700'}`}
+                                >
+                                    {tab.label}
+                                </button>
+                            ))}
+                        </div>
+                        <div className="mt-auto p-4 text-xs text-center text-slate-500">
+                            Desenvolvido por Hugo Carneiro
+                        </div>
+                    </div>
+                );
+            };
+
+            const renderNormalForms = () => {
+                const SelectPA = ({ label, name }) => (
+                    <div className="bg-white p-4 rounded-lg shadow-sm border border-gray-100 mb-4 transition-all focus-within:ring-2 focus-within:ring-blue-100">
+                        <label className="block text-sm font-semibold text-gray-700 mb-2">{label}</label>
+                        <select name={name} value={normalData[name]} onChange={handleNormalChange} className="w-full p-2.5 border border-gray-200 rounded-md bg-gray-50 focus:bg-white focus:ring-2 focus:ring-blue-500 outline-none transition-colors">
+                            <option value="Ausente">Ausente</option>
+                            <option value="Presente">Presente</option>
+                        </select>
+                    </div>
+                );
+
+                const SelectSN = ({ label, name }) => (
+                    <div className="flex items-center justify-between py-2 border-b border-gray-50 last:border-0">
+                        <span className="text-sm text-gray-700 font-medium">{label}</span>
+                        <select name={name} value={normalData[name]} onChange={handleNormalChange} className="border border-gray-200 rounded-md p-1.5 w-24 bg-gray-50 focus:bg-white focus:ring-2 focus:ring-blue-500 outline-none text-sm font-semibold">
+                            <option value="NÃO">Não</option>
+                            <option value="SIM">Sim</option>
+                        </select>
+                    </div>
+                );
+
+                return (
+                    <div className="flex-1 overflow-y-auto p-4 md:p-8 bg-gray-50/50">
+                        <h2 className="text-2xl font-extrabold text-gray-800 mb-6 pb-2 border-b-2 border-gray-100">
+                            {currentTab === 'tep' ? 'AngioTC TEP' : currentTab === 'angio_geral' ? 'AngioTC Geral' : 'TC Abdome Total'}
+                        </h2>
+
+                        <div className="bg-white p-4 rounded-xl shadow-sm border border-gray-100 mb-6 flex flex-col sm:flex-row items-start sm:items-center gap-3">
+                            <span className="text-sm font-bold text-gray-800">Tipo de Laudo:</span>
+                            <div className="flex gap-2">
+                                <button 
+                                    onClick={() => setNormalData(prev => ({...prev, tipoLaudo: 'Provisório'}))} 
+                                    className={`px-4 py-1.5 rounded-md text-sm font-bold transition-all ${normalData.tipoLaudo === 'Provisório' ? 'bg-red-100 text-red-700 border-2 border-red-300' : 'bg-gray-100 text-gray-500 border-2 border-transparent hover:bg-gray-200'}`}>
+                                    Provisório
+                                </button>
+                                <button 
+                                    onClick={() => setNormalData(prev => ({...prev, tipoLaudo: 'Definitivo'}))} 
+                                    className={`px-4 py-1.5 rounded-md text-sm font-bold transition-all ${normalData.tipoLaudo === 'Definitivo' ? 'bg-blue-100 text-blue-700 border-2 border-blue-300' : 'bg-gray-100 text-gray-500 border-2 border-transparent hover:bg-gray-200'}`}>
+                                    Definitivo
+                                </button>
+                            </div>
+                        </div>
+
+                        {currentTab === 'tep' && (
+                            <div className="space-y-4 max-w-3xl">
+                                <SelectPA label="Sinais de Tromboembolismo Pulmonar Agudo:" name="tep_trombo" />
+                                <SelectPA label="Sinais de Sobrecarga de Câmaras Cardíacas Direitas:" name="tep_sobrecarga" />
+                                <div className="bg-white p-4 rounded-lg shadow-sm border border-gray-100">
+                                    <label className="block text-sm font-semibold text-gray-700 mb-2">Achados adicionais pertinentes / Alterações parenquimatosas, pleurais ou mediastinais relevantes:</label>
+                                    <textarea name="tep_obs" value={normalData.tep_obs} onChange={handleNormalChange} rows="3" className="w-full p-3 border border-gray-200 rounded-md bg-gray-50 focus:bg-white outline-none focus:ring-2 focus:ring-blue-500 transition-colors"></textarea>
+                                </div>
+                            </div>
+                        )}
+
+                        {currentTab === 'angio_geral' && (
+                            <div className="space-y-4 max-w-3xl">
+                                <div className="bg-white p-4 rounded-lg shadow-sm border border-gray-100 mb-4">
+                                    <label className="block text-sm font-semibold text-gray-700 mb-2">Região do Exame:</label>
+                                    <input type="text" name="ag_regiao" value={normalData.ag_regiao} onChange={handleNormalChange} className="w-full p-2.5 border border-gray-200 rounded-md bg-gray-50 focus:bg-white outline-none focus:ring-2 focus:ring-blue-500 transition-colors" placeholder="Ex: Membros Inferiores, Aorta Torácica..." />
+                                </div>
+                                <SelectPA label="Oclusão / Suboclusão Arterial:" name="ag_oclusao" />
+                                <SelectPA label="Sinais de Dissecção Arterial:" name="ag_disseccao" />
+                                <SelectPA label="Sinais de Hematoma Intramural:" name="ag_hematoma" />
+                                <SelectPA label="Sinais de Úlcera Penetrante:" name="ag_ulcera" />
+                                <SelectPA label="Aneurisma Roto ou com Sinais de Instabilidade:" name="ag_aneurisma" />
+                                <div className="bg-white p-4 rounded-lg shadow-sm border border-gray-100">
+                                    <label className="block text-sm font-semibold text-gray-700 mb-2">Achados adicionais relevantes / Endereçar o motivo do exame:</label>
+                                    <textarea name="ag_obs" value={normalData.ag_obs} onChange={handleNormalChange} rows="3" className="w-full p-3 border border-gray-200 rounded-md bg-gray-50 focus:bg-white outline-none focus:ring-2 focus:ring-blue-500 transition-colors" placeholder="Ex. Não há sinais de sangramento ativo relacionado ao trato digestivo"></textarea>
+                                </div>
+                            </div>
+                        )}
+
+                        {currentTab === 'abdome' && (
+                            <div className="space-y-6 pb-10 max-w-3xl">
+                                <div>
+                                    <h3 className="font-bold text-blue-800 mb-3 bg-blue-50 px-3 py-1 inline-block rounded-md text-sm">Vascular / Hemorragia</h3>
+                                    <div className="space-y-1 bg-white p-5 rounded-lg shadow-sm border border-gray-100">
+                                        <SelectSN label="Aneurisma de aorta roto/instável:" name="abd_v1" />
+                                        <SelectSN label="Extravasamento ativo de contraste:" name="abd_v2" />
+                                        <SelectSN label="Trombose venosa aguda:" name="abd_v3" />
+                                        <SelectSN label="Trombose arterial / isquemia:" name="abd_v4" />
+                                        <SelectSN label="Hematomas intracavitários:" name="abd_v5" />
+                                        <SelectSN label="Hematomas em partes moles:" name="abd_v6" />
+                                    </div>
+                                </div>
+
+                                <div>
+                                    <h3 className="font-bold text-emerald-800 mb-3 bg-emerald-50 px-3 py-1 inline-block rounded-md text-sm">Trato Gastrointestinal / Peritônio</h3>
+                                    <div className="space-y-1 bg-white p-5 rounded-lg shadow-sm border border-gray-100">
+                                        <div className="flex items-center justify-between py-2 border-b border-gray-50">
+                                            <span className="text-sm text-gray-700 font-medium">Pneumoperitônio:</span>
+                                            <select name="abd_g1" value={normalData.abd_g1} onChange={handleNormalChange} className="border border-gray-200 rounded-md p-1.5 w-auto max-w-[160px] text-xs sm:text-sm bg-gray-50 focus:bg-white font-semibold outline-none focus:ring-2 focus:ring-emerald-500">
+                                                <option value="NÃO">Não</option>
+                                                <option value="SIM">Sim</option>
+                                                <option value="SIM_CIRURGIA">Sim (Pós-cirúrgico)</option>
+                                            </select>
+                                        </div>
+                                        <SelectSN label="Isquemia mesentérica / Infarto intestinal (pneumatose intestinal, gás no sistema portal):" name="abd_g2" />
+                                        <SelectSN label="Obstrução intestinal com sinais de complicação (alça fechada, volvo, sofrimento isquêmico):" name="abd_g3" />
+                                        <SelectSN label="Perfuração de víscera oca:" name="abd_g4" />
+                                        <SelectSN label="Apendicite / Diverticulite:" name="abd_g5" />
+                                        <SelectSN label="Coleções organizadas:" name="abd_g6" />
+                                    </div>
+                                </div>
+
+                                <div>
+                                    <h3 className="font-bold text-purple-800 mb-3 bg-purple-50 px-3 py-1 inline-block rounded-md text-sm">Vias Biliares e Pâncreas</h3>
+                                    <div className="space-y-1 bg-white p-5 rounded-lg shadow-sm border border-gray-100">
+                                        <SelectSN label="Colecistite aguda:" name="abd_b1" />
+                                        <SelectSN label="Colangite / Abscesso hepático:" name="abd_b2" />
+                                        <SelectSN label="Pancreatite aguda:" name="abd_b3" />
+                                    </div>
+                                </div>
+
+                                <div>
+                                    <h3 className="font-bold text-amber-800 mb-3 bg-amber-50 px-3 py-1 inline-block rounded-md text-sm">Geniturinário / Pelve</h3>
+                                    <div className="space-y-1 bg-white p-5 rounded-lg shadow-sm border border-gray-100">
+                                        <SelectSN label="Obstrução + Pielonefrite (Urgência):" name="abd_u1" />
+                                        <SelectSN label="Gravidez ectópica com sinais de ruptura (hemoperitônio):" name="abd_u2" />
+                                        <SelectSN label="Torção anexial / isquemia testicular:" name="abd_u3" />
+                                    </div>
+                                </div>
+
+                                <div>
+                                    <h3 className="font-bold text-slate-800 mb-3 bg-slate-100 px-3 py-1 inline-block rounded-md text-sm">Estudo Comparativo</h3>
+                                    <div className="space-y-1 bg-white p-5 rounded-lg shadow-sm border border-gray-100">
+                                        <SelectSN label="Estudo comparativo?" name="abd_comparativo" />
+                                        
+                                        {normalData.abd_comparativo === 'SIM' && (
+                                            <div className="mt-4 pt-4 border-t border-gray-100 space-y-4">
+                                                <div>
+                                                    <label className="block text-sm font-semibold text-gray-700 mb-2">Análise comparativa com o exame anterior de:</label>
+                                                    <input type="text" name="abd_data_comp" value={normalData.abd_data_comp} onChange={handleNormalChange} className="w-full p-2.5 border border-gray-200 rounded-md bg-gray-50 focus:bg-white outline-none focus:ring-2 focus:ring-blue-500 transition-colors" placeholder="Ex: 15/08/2023" />
+                                                </div>
+                                                <div>
+                                                    <textarea name="abd_texto_comp" value={normalData.abd_texto_comp} onChange={handleNormalChange} rows="3" className="w-full p-3 border border-gray-200 rounded-md bg-gray-50 focus:bg-white outline-none focus:ring-2 focus:ring-blue-500 transition-colors" placeholder="Fazer análise comparativa aqui"></textarea>
+                                                </div>
+                                            </div>
+                                        )}
+                                    </div>
+                                </div>
+
+                                <div className="bg-white p-5 rounded-lg shadow-sm border border-gray-100">
+                                    <label className="block text-sm font-semibold text-gray-700 mb-2">Achados adicionais relevantes / Endereçar o motivo do exame:</label>
+                                    <textarea name="abd_obs" value={normalData.abd_obs} onChange={handleNormalChange} rows="3" className="w-full p-3 border border-gray-200 rounded-md bg-gray-50 focus:bg-white outline-none focus:ring-2 focus:ring-gray-500 transition-colors" placeholder="ex. Não há sinais de distensão intestinal por fator obstrutivo mecânico."></textarea>
+                                </div>
+                            </div>
+                        )}
+                    </div>
+                );
+            };
+
+            const renderAvcForm = () => {
+                const renderYN = (name, label) => (
+                    <div className="flex items-center justify-between py-2.5 border-b border-gray-100 last:border-0">
+                        <span className="text-sm font-medium text-gray-700">{label}</span>
+                        <div className="flex gap-2">
+                            <button onClick={() => handleAvcRadio(name, 'Sim')} className={`px-4 py-1.5 rounded-md text-sm font-bold transition-all ${avcData[name] === 'Sim' ? 'bg-red-100 text-red-700 border-2 border-red-300' : 'bg-gray-100 text-gray-500 border-2 border-transparent hover:bg-gray-200'}`}>Sim</button>
+                            <button onClick={() => handleAvcRadio(name, 'Não')} className={`px-4 py-1.5 rounded-md text-sm font-bold transition-all ${avcData[name] === 'Não' ? 'bg-green-100 text-green-700 border-2 border-green-300' : 'bg-gray-100 text-gray-500 border-2 border-transparent hover:bg-gray-200'}`}>Não</button>
+                        </div>
+                    </div>
+                );
+
+                const aspectsRegions = ['M1', 'M2', 'M3', 'M4', 'M5', 'M6', 'Insula', 'Caudado', 'Capsula', 'Lentiforme'];
+                const aspectsLabels = { M1: 'M1', M2: 'M2', M3: 'M3', M4: 'M4', M5: 'M5', M6: 'M6', Insula: 'Ínsula', Caudado: 'Caudado', Capsula: 'Cápsula Int.', Lentiforme: 'Lentiforme' };
+
+                return (
+                    <div className="flex-1 overflow-y-auto p-4 md:p-8 bg-gray-50/50">
+                        <h2 className="text-2xl font-extrabold text-gray-800 mb-6 pb-2 border-b-2 border-gray-100">Protocolo AVC</h2>
+                        <div className="space-y-6 pb-10 max-w-3xl">
+                            
+                            <div className="grid grid-cols-2 gap-4 bg-white p-5 rounded-xl shadow-sm border border-gray-100">
+                                <div>
+                                    <label className="block text-sm font-semibold text-gray-700 mb-1">Hora da assessoria</label>
+                                    <input type="time" name="horaAssessoria" value={avcData.horaAssessoria} onChange={handleAvcChange} className="w-full p-2 border border-gray-200 bg-gray-50 rounded-md outline-none focus:ring-2 focus:ring-blue-500" />
+                                </div>
+                                <div>
+                                    <label className="block text-sm font-semibold text-gray-700 mb-1">Contato (Dr/Dra)</label>
+                                    <input type="text" name="contato" value={avcData.contato} onChange={handleAvcChange} placeholder="Nome..." className="w-full p-2 border border-gray-200 bg-gray-50 rounded-md outline-none focus:ring-2 focus:ring-blue-500" />
+                                </div>
+                            </div>
+
+                            <section className="bg-white p-5 rounded-xl shadow-sm border border-gray-100">
+                                <h2 className="font-bold text-gray-800 mb-4 flex items-center gap-2 border-b pb-2"><div className="text-red-500"><AlertCircleIcon /></div> 1. Hemorragias Recentes</h2>
+                                {renderYN('hSA', 'Hemorragia subaracnoide')}
+                                {renderYN('hSD', 'Hemorragia subdural')}
+                                {renderYN('hED', 'Hemorragia extradural')}
+                                {renderYN('hIP', 'Hemorragia intraparenquimatosa')}
+                                {avcData.hIP === 'Sim' && (
+                                    <div className="mt-4 p-4 bg-red-50 rounded-lg border border-red-100 shadow-inner">
+                                        <label className="block text-sm font-bold text-red-900 mb-1">Volume do hematoma (ml/cm³):</label>
+                                        <input type="text" name="volumeIP" value={avcData.volumeIP} onChange={handleAvcChange} className="w-full p-2.5 border border-red-200 rounded-md outline-none focus:ring-2 focus:ring-red-500 bg-white" placeholder="Ex: 15 ml" />
+                                    </div>
+                                )}
+                            </section>
+
+                            <section className="bg-white p-5 rounded-xl shadow-sm border border-gray-100">
+                                <h2 className="font-bold text-gray-800 mb-4 flex items-center gap-2 border-b pb-2"><div className="text-blue-500"><StethoscopeIcon /></div> 2. Sinais de Isquemia Recente</h2>
+                                {renderYN('apagamentoInsular', 'Apagamento insular')}
+                                {renderYN('hipoNucleo', 'Hipodensidade nucleocapsular')}
+                                {renderYN('arteriaDensa', 'Artéria densa')}
+                                {renderYN('assimetriaSulcos', 'Assimetria de sulcos corticais')}
+                            </section>
+
+                            <section className="bg-white p-5 rounded-xl shadow-sm border border-gray-100">
+                                <div className="flex justify-between items-center mb-4 border-b pb-2">
+                                    <h2 className="font-bold text-gray-800">3. ASPECTS (Território ACM)</h2>
+                                    <span className="text-xs bg-blue-100 text-blue-800 px-2.5 py-1 rounded-full font-bold">Marque áreas afetadas (-1pt)</span>
+                                </div>
+                                <div className="grid grid-cols-2 gap-6">
+                                    <div>
+                                        <div className="flex justify-between items-center bg-gray-100 p-2.5 rounded-t-lg border-b border-gray-200">
+                                            <h3 className="font-extrabold text-gray-700 text-sm">DIREITA</h3>
+                                            <span className={`font-bold text-sm px-2 py-0.5 rounded ${calculateAspects('aspectsDir') !== 10 ? 'bg-red-100 text-red-700' : 'bg-green-100 text-green-700'}`}>Score: {calculateAspects('aspectsDir')}</span>
+                                        </div>
+                                        <div className="border border-gray-100 border-t-0 rounded-b-lg p-2 space-y-0.5 bg-gray-50/30">
+                                            {aspectsRegions.map(reg => (
+                                                <label key={`dir-${reg}`} className="flex items-center gap-3 text-sm p-1.5 hover:bg-gray-100 rounded cursor-pointer transition-colors">
+                                                    <input type="checkbox" checked={avcData.aspectsDir[reg]} onChange={() => handleAspectsChange('aspectsDir', reg)} className="rounded text-red-600 w-4 h-4 focus:ring-red-500" />
+                                                    <span className={avcData.aspectsDir[reg] ? 'text-red-700 font-bold' : 'text-gray-700 font-medium'}>{aspectsLabels[reg]}</span>
+                                                </label>
+                                            ))}
+                                        </div>
+                                    </div>
+                                    <div>
+                                        <div className="flex justify-between items-center bg-gray-100 p-2.5 rounded-t-lg border-b border-gray-200">
+                                            <h3 className="font-extrabold text-gray-700 text-sm">ESQUERDA</h3>
+                                            <span className={`font-bold text-sm px-2 py-0.5 rounded ${calculateAspects('aspectsEsq') !== 10 ? 'bg-red-100 text-red-700' : 'bg-green-100 text-green-700'}`}>Score: {calculateAspects('aspectsEsq')}</span>
+                                        </div>
+                                        <div className="border border-gray-100 border-t-0 rounded-b-lg p-2 space-y-0.5 bg-gray-50/30">
+                                            {aspectsRegions.map(reg => (
+                                                <label key={`esq-${reg}`} className="flex items-center gap-3 text-sm p-1.5 hover:bg-gray-100 rounded cursor-pointer transition-colors">
+                                                    <input type="checkbox" checked={avcData.aspectsEsq[reg]} onChange={() => handleAspectsChange('aspectsEsq', reg)} className="rounded text-red-600 w-4 h-4 focus:ring-red-500" />
+                                                    <span className={avcData.aspectsEsq[reg] ? 'text-red-700 font-bold' : 'text-gray-700 font-medium'}>{aspectsLabels[reg]}</span>
+                                                </label>
+                                            ))}
+                                        </div>
+                                    </div>
+                                </div>
+                            </section>
+
+                            <section className="bg-white p-5 rounded-xl shadow-sm border border-gray-100">
+                                <h2 className="font-bold text-gray-800 mb-3 text-sm">4. Avaliação Vascular (sistemas carotídeo OU vertebrobasilar)</h2>
+                                {renderYN('angioTC', 'Foi realizada angioTC de artérias cervicais/intracranianas?')}
+                                
+                                <div className="flex items-center justify-between py-2.5 border-b border-gray-100 last:border-0 mt-2">
+                                    <span className="text-sm font-medium text-gray-700">Houve oclusão de grande tronco arterial?</span>
+                                    <div className="flex gap-2 flex-wrap justify-end">
+                                        <button onClick={() => handleAvcRadio('oclusaoTronco', 'Sim')} className={`px-4 py-1.5 rounded-md text-sm font-bold transition-all ${avcData.oclusaoTronco === 'Sim' ? 'bg-red-100 text-red-700 border-2 border-red-300' : 'bg-gray-100 text-gray-500 border-2 border-transparent hover:bg-gray-200'}`}>Sim</button>
+                                        <button onClick={() => handleAvcRadio('oclusaoTronco', 'Não')} className={`px-4 py-1.5 rounded-md text-sm font-bold transition-all ${avcData.oclusaoTronco === 'Não' ? 'bg-green-100 text-green-700 border-2 border-green-300' : 'bg-gray-100 text-gray-500 border-2 border-transparent hover:bg-gray-200'}`}>Não</button>
+                                        <button onClick={() => handleAvcRadio('oclusaoTronco', 'Não realizada angiotomografia')} className={`px-4 py-1.5 rounded-md text-sm font-bold transition-all ${avcData.oclusaoTronco === 'Não realizada angiotomografia' ? 'bg-orange-100 text-orange-700 border-2 border-orange-300' : 'bg-gray-100 text-gray-500 border-2 border-transparent hover:bg-gray-200'}`}>Não realizada angiotomografia</button>
+                                    </div>
+                                </div>
+
+                                {avcData.oclusaoTronco === 'Sim' && (
+                                    <div className="mt-4 p-4 bg-orange-50 rounded-lg border border-orange-100 shadow-inner">
+                                        <div className="mb-4">
+                                            <label className="block text-sm font-bold text-orange-900 mb-2">Artéria(s) acometida(s):</label>
+                                            <div className="grid grid-cols-2 md:grid-cols-3 gap-2">
+                                                {[
+                                                    { id: 'carotida', label: 'Carótida Interna' },
+                                                    { id: 'acm', label: 'ACM' },
+                                                    { id: 'aca', label: 'ACA' },
+                                                    { id: 'acp', label: 'ACP' },
+                                                    { id: 'vertebral', label: 'Vertebral' },
+                                                    { id: 'basilar', label: 'Basilar' }
+                                                ].map(art => (
+                                                    <label key={art.id} className="flex items-center gap-2 text-sm cursor-pointer hover:bg-orange-100/50 p-1 rounded">
+                                                        <input type="checkbox" checked={avcData.arteriasOcluidas[art.id]} onChange={() => handleArteriasChange(art.id)} className="rounded text-orange-600 focus:ring-orange-500 w-4 h-4" />
+                                                        <span className={avcData.arteriasOcluidas[art.id] ? 'font-bold text-orange-900' : 'text-orange-800'}>{art.label}</span>
+                                                    </label>
+                                                ))}
+                                            </div>
+                                        </div>
+                                        <div className="mb-4">
+                                            <label className="block text-sm font-bold text-orange-900 mb-2">Lateralidade:</label>
+                                            <div className="flex gap-4">
+                                                <label className="flex items-center gap-2 text-sm cursor-pointer hover:bg-orange-100/50 p-1 rounded">
+                                                    <input type="checkbox" checked={avcData.lateralidadeOclusao.direita} onChange={() => handleLateralidadeChange('direita')} className="rounded text-orange-600 focus:ring-orange-500 w-4 h-4" />
+                                                    <span className={avcData.lateralidadeOclusao.direita ? 'font-bold text-orange-900' : 'text-orange-800'}>Direita</span>
+                                                </label>
+                                                <label className="flex items-center gap-2 text-sm cursor-pointer hover:bg-orange-100/50 p-1 rounded">
+                                                    <input type="checkbox" checked={avcData.lateralidadeOclusao.esquerda} onChange={() => handleLateralidadeChange('esquerda')} className="rounded text-orange-600 focus:ring-orange-500 w-4 h-4" />
+                                                    <span className={avcData.lateralidadeOclusao.esquerda ? 'font-bold text-orange-900' : 'text-orange-800'}>Esquerda</span>
+                                                </label>
+                                            </div>
+                                        </div>
+                                        <div>
+                                            <label className="block text-sm font-bold text-orange-900 mb-1">Detalhar segmento:</label>
+                                            <input type="text" name="detalheSegmento" value={avcData.detalheSegmento} onChange={handleAvcChange} className="w-full p-2.5 border border-orange-200 rounded-md outline-none focus:ring-2 focus:ring-orange-500 bg-white" placeholder="Ex. ACM direita - M1" />
+                                        </div>
+                                    </div>
+                                )}
+                            </section>
+
+                            <section className="bg-white p-5 rounded-xl shadow-sm border border-gray-100">
+                                <h2 className="font-bold text-gray-800 mb-3 text-sm">5. Se oclusão da ACI ou ACM, SCORE DE COLATERAIS:</h2>
+                                <div className="space-y-1.5 pl-2">
+                                    {['Menor que o lado contralateral normal', 'Igual ao lado contralateral normal', 'Maior que o lado contralateral normal', 'Não se aplica ou não informado'].map(opt => (
+                                        <label key={opt} className="flex items-center gap-3 text-sm cursor-pointer p-2 hover:bg-gray-50 rounded-md transition-colors">
+                                            <input type="radio" name="scoreColaterais" value={opt} checked={avcData.scoreColaterais === opt} onChange={handleAvcChange} className="w-4 h-4 text-blue-600 focus:ring-blue-500" />
+                                            <span className="text-gray-700 font-medium">{opt}</span>
+                                        </label>
+                                    ))}
+                                </div>
+                            </section>
+
+                            <section className="bg-white p-5 rounded-xl shadow-sm border border-gray-100">
+                                <h2 className="font-bold text-gray-800 mb-4 border-b pb-2">Outras Avaliações</h2>
+                                {renderYN('isqAntiga', '6. Sinais de isquemia antiga?')}
+                                {avcData.isqAntiga === 'Sim' && (
+                                    <div className="mt-2 mb-4 p-3 bg-gray-50 rounded-md border border-gray-200">
+                                        <input type="text" name="localIsqAntiga" value={avcData.localIsqAntiga} onChange={handleAvcChange} className="w-full p-2 border border-gray-200 rounded-md text-sm outline-none focus:ring-2 focus:ring-gray-400" placeholder="Qual local?" />
+                                    </div>
+                                )}
+                                <div className="mt-2">
+                                    {renderYN('tromboseVenosa', '7. Há sinais de trombose venosa?')}
+                                </div>
+                            </section>
+
+                            <section className="bg-white p-5 rounded-xl shadow-sm border border-gray-100">
+                                <h2 className="font-bold text-gray-800 mb-2">8. Outros achados relevantes:</h2>
+                                <textarea name="outrosAchados" value={avcData.outrosAchados} onChange={handleAvcChange} rows="4" className="w-full p-3 border border-gray-200 bg-gray-50 rounded-md outline-none focus:ring-2 focus:ring-blue-500 transition-colors" placeholder="Descreva aqui outros achados adicionais..."></textarea>
+                            </section>
+                        </div>
+                    </div>
+                );
+            };
+
+            const renderReportContent = () => {
+                const header = normalData.tipoLaudo === 'Provisório' 
+                    ? `<span style="color: red;"><b>LAUDO PROVISÓRIO</b><br><b>(AVALIAÇÃO PRELIMINAR VOLTADA À PESQUISA DE ACHADOS CRÍTICOS)</b></span><br>`
+                    : ``;
+
+                if (currentTab === 'tep') {
+                    let html = `${header}${header !== '' ? '<br>' : ''}<b>ANGIOTOMOGRAFIA COMPUTADORIZADA ARTERIAL PULMONAR (PROTOCOLO TEP)</b><br><br><b>Relatório:</b><br><br>`;
+                    html += `${formatPA('SINAIS DE TROMBOEMBOLISMO PULMONAR AGUDO', normalData.tep_trombo)}<br>`;
+                    html += `${formatPA('SINAIS DE SOBRECARGA DE CÂMARAS CARDÍACAS DIREITAS', normalData.tep_sobrecarga)}<br>`;
+                    if (normalData.tep_obs) html += `<br><b>Observações / Achados Adicionais:</b><br>${normalData.tep_obs.replace(/\n/g, '<br>')}`;
+                    return { __html: html };
+                } 
+                else if (currentTab === 'angio_geral') {
+                    const reg = normalData.ag_regiao || 'XXXXXXXXXXXX';
+                    let html = `${header}${header !== '' ? '<br>' : ''}<b>ANGIOTOMOGRAFIA COMPUTADORIZADA DE ${reg.toUpperCase()}</b><br><br><b>Relatório:</b><br><br>`;
+                    html += `${formatPA('OCLUSÃO / SUBOCLUSÃO ARTERIAL', normalData.ag_oclusao)}<br>`;
+                    html += `${formatPA('SINAIS DE DISSECÇÃO ARTERIAL', normalData.ag_disseccao)}<br>`;
+                    html += `${formatPA('SINAIS DE HEMATOMA INTRAMURAL', normalData.ag_hematoma)}<br>`;
+                    html += `${formatPA('SINAIS DE ÚLCERA PENETRANTE', normalData.ag_ulcera)}<br>`;
+                    html += `${formatPA('ANEURISMA ROTO OU COM SINAIS DE INSTABILIDADE', normalData.ag_aneurisma)}<br>`;
+                    if (normalData.ag_obs) html += `<br><b>Observações / Achados Adicionais:</b><br>${normalData.ag_obs.replace(/\n/g, '<br>')}`;
+                    return { __html: html };
+                }
+                else if (currentTab === 'abdome') {
+                    let html = `${header}${header !== '' ? '<br>' : ''}<b>TOMOGRAFIA COMPUTADORIZADA DE ABDOME TOTAL</b><br><br><b>Relatório:</b><br><br>`;
+                    html += `<b>Vascular / Hemorragia</b><br>`;
+                    html += `${formatSN('Aneurisma de aorta abdominal roto ou com sinais de instabilidade', normalData.abd_v1)}<br>`;
+                    html += `${formatSN('Extravasamento ativo de meio de contraste (sangramento)', normalData.abd_v2)}<br>`;
+                    html += `${formatSN('Trombose venosa mesentérica, portal ou de veias renais aguda', normalData.abd_v3)}<br>`;
+                    html += `${formatSN('Trombose arterial aguda ou sinais de isquemia de órgãos sólidos', normalData.abd_v4)}<br>`;
+                    html += `${formatSN('Hematomas intracavitários', normalData.abd_v5)}<br>`;
+                    html += `${formatSN('Hematomas em partes moles', normalData.abd_v6)}<br><br>`;
+
+                    html += `<b>Trato Gastrointestinal / Peritônio</b><br>`;
+                    if (normalData.abd_g1 === 'NÃO') html += `• Não há sinais de pneumoperitônio<br>`;
+                    else if (normalData.abd_g1 === 'SIM') html += `<b><u>• Há sinais de pneumoperitônio</u></b><br>`;
+                    else if (normalData.abd_g1 === 'SIM_CIRURGIA') html += `<b><u>• Há sinais de pneumoperitônio, porém há contexto de manipulação cirúrgica recente, sendo fundamental correlação clínica para valorização</u></b><br>`;
+                    
+                    html += `${formatSN('Isquemia mesentérica ou infarto intestinal', normalData.abd_g2)}<br>`;
+                    html += `${formatSN('Obstrução intestinal com sinais de complicação', normalData.abd_g3)}<br>`;
+                    html += `${formatSN('Perfuração de víscera oca', normalData.abd_g4)}<br>`;
+                    html += `${formatSN('Apendicite ou diverticulite', normalData.abd_g5)}<br>`;
+                    html += `${formatSN('Coleções organizadas', normalData.abd_g6)}<br><br>`;
+
+                    html += `<b>Vias Biliares e Pâncreas</b><br>`;
+                    html += `${formatSN('Colecistite aguda', normalData.abd_b1)}<br>`;
+                    html += `${formatSN('Colangite aguda ou abscesso hepático', normalData.abd_b2)}<br>`;
+                    html += `${formatSN('Pancreatite aguda', normalData.abd_b3)}<br><br>`;
+
+                    html += `<b>Geniturinário / Pelve</b><br>`;
+                    html += `${formatSN('Obstrução do trato urinário associada a sinais de pielonefrite', normalData.abd_u1)}<br>`;
+                    html += `${formatSN('Gravidez ectópica com sinais de ruptura', normalData.abd_u2)}<br>`;
+                    html += `${formatSN('Torção anexial ou isquemia testicular', normalData.abd_u3)}<br>`;
+                    
+                    if (normalData.abd_comparativo === 'SIM') {
+                        html += `<br><b>Análise Comparativa:</b><br>`;
+                        html += `Em correlação com exame anterior datado de ${normalData.abd_data_comp || '___'}:<br>`;
+                        html += `${normalData.abd_texto_comp ? normalData.abd_texto_comp.replace(/\n/g, '<br>') : '...'}<br>`;
+                    }
+
+                    if (normalData.abd_obs) html += `<br><b>Observações / Achados Adicionais:</b><br>${normalData.abd_obs.replace(/\n/g, '<br>')}`;
+                    return { __html: html };
+                }
+                else if (currentTab === 'avc') {
+                    const aspectsRegions = ['M1', 'M2', 'M3', 'M4', 'M5', 'M6', 'Insula', 'Caudado', 'Capsula', 'Lentiforme'];
+                    const aspectsLabels = { M1: 'M1', M2: 'M2', M3: 'M3', M4: 'M4', M5: 'M5', M6: 'M6', Insula: 'Ínsula', Caudado: 'Caudado', Capsula: 'Cápsula Int.', Lentiforme: 'Lentiforme' };
+
+                    const artMap = { carotida: 'Carótida Interna', acm: 'ACM', aca: 'ACA', acp: 'ACP', vertebral: 'Vertebral', basilar: 'Basilar' };
+                    const arts = Object.keys(avcData.arteriasOcluidas).filter(k => avcData.arteriasOcluidas[k]).map(k => artMap[k]);
+                    const lats = Object.keys(avcData.lateralidadeOclusao).filter(k => avcData.lateralidadeOclusao[k]).map(k => k.charAt(0).toUpperCase() + k.slice(1));
+                    
+                    let arteriasStr = arts.join(', ');
+                    if (lats.length > 0) arteriasStr += ` (${lats.join(' e ')})`;
+                    if (avcData.detalheSegmento) {
+                        arteriasStr += arteriasStr ? ` - ${avcData.detalheSegmento}` : avcData.detalheSegmento;
+                    }
+
+                    let html = `<div style="font-family: Arial, sans-serif; font-size: 11pt; line-height: 1.5; color: #000;">
+                        <p style="text-align: center; margin-bottom: 15px;"><strong>TOMOGRAFIA COMPUTADORIZADA DO CRÂNIO<br/>ANGIOTOMOGRAFIA ARTERIAL INTRACRANIANA E CERVICAL<br/>ANGIOTOMOGRAFIA VENOSA INTRACRANIANA</strong></p>
+                        <p style="margin-bottom: 15px;"><strong>Laudo estruturado - Protocolo AVC</strong></p>
+                        <p style="margin-bottom: 20px;">Hora da assessoria verbal: ${avcData.horaAssessoria || '___:___'}<br/>Contato: Dr(a). ${avcData.contato || '_________________'}</p>
+                        
+                        <p style="margin-bottom: 10px;"><strong>1. SINAIS TOMOGRÁFICOS DE HEMORRAGIAS RECENTES:</strong></p>
+                        <ul style="list-style-type: none; padding-left: 15px; margin-bottom: 15px;">
+                            <li>Hemorragia subaracnoide: <strong>${avcData.hSA}</strong></li>
+                            <li>Hemorragia subdural: <strong>${avcData.hSD}</strong></li>
+                            <li>Hemorragia extradural: <strong>${avcData.hED}</strong></li>
+                            <li>Hemorragia intraparenquimatosa: <strong>${avcData.hIP}</strong></li>
+                            ${avcData.hIP === 'Sim' ? `<li style="margin-top: 5px;">> Volume do hematoma intraparenquimatoso: <strong>${avcData.volumeIP || 'Não informado'}</strong></li>` : ''}
+                        </ul>
+                        
+                        <p style="margin-bottom: 10px;"><strong>2. SINAIS TOMOGRÁFICOS QUE SUGIRAM ISQUEMIA RECENTE:</strong></p>
+                        <ul style="list-style-type: none; padding-left: 15px; margin-bottom: 15px;">
+                            <li>Apagamento insular: <strong>${avcData.apagamentoInsular}</strong></li>
+                            <li>Hipodensidade nucleocapsular: <strong>${avcData.hipoNucleo}</strong></li>
+                            <li>Artéria densa: <strong>${avcData.arteriaDensa}</strong></li>
+                            <li>Assimetria de sulcos corticais: <strong>${avcData.assimetriaSulcos}</strong></li>
+                        </ul>
+                        
+                        <p style="margin-bottom: 10px;"><strong>3. ASPECTS (Território da ACM) TOTAL:</strong></p>
+                        <div style="margin-left: 15px; margin-bottom: 15px;">
+                            <p style="margin: 5px 0;"><strong>DIREITA (Score: ${calculateAspects('aspectsDir')}/10):</strong></p>
+                            <ul style="list-style-type: none; padding-left: 15px; margin: 0 0 10px 0;">
+                                ${aspectsRegions.map(reg => `<li>Território - ${aspectsLabels[reg]}: (${avcData.aspectsDir[reg] ? ' X ' : '   '}) Sim (${!avcData.aspectsDir[reg] ? ' X ' : '   '}) Não</li>`).join('')}
+                            </ul>
+                            <p style="margin: 5px 0;"><strong>ESQUERDA (Score: ${calculateAspects('aspectsEsq')}/10):</strong></p>
+                            <ul style="list-style-type: none; padding-left: 15px; margin: 0 0 10px 0;">
+                                ${aspectsRegions.map(reg => `<li>Território - ${aspectsLabels[reg]}: (${avcData.aspectsEsq[reg] ? ' X ' : '   '}) Sim (${!avcData.aspectsEsq[reg] ? ' X ' : '   '}) Não</li>`).join('')}
+                            </ul>
+                        </div>
+                        
+                        <p style="margin-bottom: 15px;"><strong>4. AVALIAÇÃO VASCULAR (sistemas carotídeo OU vertebrobasilar):</strong><br/>
+                            Foi realizada angioTC de artérias cervicais e intracranianas? <strong>${avcData.angioTC}</strong><br/>
+                            Oclusão de grande tronco arterial? <strong>${avcData.oclusaoTronco}</strong>
+                            ${avcData.oclusaoTronco === 'Sim' ? `<br/>Qual artéria? <strong>${arteriasStr || 'Não informada'}</strong>` : ''}
+                        </p>
+                        
+                        <p style="margin-bottom: 15px;"><strong>5. Se oclusão da ACI ou ACM, qual o SCORE DE COLATERAIS?</strong><br/><strong>${avcData.scoreColaterais || 'Não informado.'}</strong></p>
+                        
+                        <p style="margin-bottom: 15px;"><strong>6. Sinais de isquemia antiga?</strong> <strong>${avcData.isqAntiga}</strong>
+                            ${avcData.isqAntiga === 'Sim' ? `<br/>Qual local? <strong>${avcData.localIsqAntiga || 'Não informado'}</strong>` : ''}
+                        </p>
+                        
+                        <p style="margin-bottom: 15px;"><strong>7. Há sinais de trombose venosa?</strong> <strong>${avcData.tromboseVenosa}</strong></p>
+                        
+                        <p style="margin-bottom: 20px;"><strong>8. OUTROS ACHADOS RELEVANTES:</strong><br/>${avcData.outrosAchados ? avcData.outrosAchados.replace(/\n/g, '<br>') : 'Nenhum achado adicional descrito.'}</p>
+                        
+                        <hr style="border-top: 1px solid #ccc; margin: 20px 0;" />
+                        <p style="font-size: 10pt; color: #555; text-align: justify;"><strong>Nota:</strong> Os achados atuais são preliminares e sujeitos à reinterpretação a partir de novas informações clínicas e de eventuais exames de seguimento ou de ressonância magnética. O resultado isolado deste estudo de imagem não deve ser tomado como indicação ou não das modalidades de tratamento escolhidas. Esta escolha deverá ser ponderada pelo médico responsável pelo paciente levando em conta todas as circunstâncias clínicas.</p>
+                    </div>`;
+                    return { __html: html };
+                }
+            };
+
+            return (
+                <div className="flex flex-col md:flex-row w-full h-full overflow-hidden">
+                    {renderMenu()}
+                    
+                    <div className="flex-1 flex h-full overflow-hidden">
+                        {currentTab === 'avc' ? renderAvcForm() : renderNormalForms()}
+                    </div>
+
+                    <div className="w-full md:w-[450px] lg:w-[500px] bg-white border-l border-gray-200 flex flex-col flex-shrink-0 z-10 shadow-[-4px_0_15px_rgba(0,0,0,0.05)] h-full">
+                        <div className="p-4 border-b border-gray-200 flex justify-between items-center bg-gray-50">
+                            <h3 className="font-extrabold text-gray-800 text-lg">Prévia do Laudo</h3>
+                            <button onClick={copyToClipboard} className={`flex items-center gap-2 px-5 py-2.5 rounded-lg font-bold shadow-sm transition-all text-sm ${copied ? 'bg-green-500 text-white hover:bg-green-600' : 'bg-blue-600 hover:bg-blue-700 text-white'}`}>
+                                {copied ? <CheckCircle2Icon /> : <ClipboardCopyIcon />}
+                                {copied ? 'Copiado!' : 'Copiar Laudo'}
+                            </button>
+                        </div>
+                        <div className="p-6 flex-1 overflow-y-auto bg-white laudo-final shadow-inner" ref={laudoRef} dangerouslySetInnerHTML={renderReportContent()}>
+                        </div>
+                    </div>
+                </div>
+            );
+        }
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
